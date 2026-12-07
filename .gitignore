@@ -1,0 +1,19 @@
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+backend/.env
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+
+# Large unsimplified raw GeoJSON (ap_mandals_light.geojson is tracked instead)
+backend/data/boundaries/ap_mandals.geojson
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/

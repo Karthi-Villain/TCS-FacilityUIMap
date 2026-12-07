@@ -1,0 +1,33 @@
+/* Exact color palette from https://data.ap.gov.in/DataLake/Citizen/web/login */
+:root {
+  --primary-color: #0b2545;
+  --primary-hover: #132a4a;
+  --primary-text: #fff;
+  --accent-color: #d97706;
+  --accent-hover: #b45309;
+  --accent-glow: #0b2545bf;
+  --background-color: #f8fafc;
+  --surface-color: #fff;
+  --surface-hover: #f1f5f9;
+  --border-color: #cbd5e1;
+  --text-color: #0f172a;
+  --text-muted: #475569;
+  --user-msg-bg: #0b2545;
+  --user-msg-text: #fff;
+  --bot-msg-bg: #fff;
+  --bot-msg-text: #0f172a;
+  --input-bg: #fff;
+  --status-online: #15803d;
+  --danger-color: #dc2626;
+  --danger-hover: #b91c1c;
+  --shadow-color: #0f172a1f;
+  --ap-navy-dark: #0b2545;
+  --ap-navy-alt: #132a4a;
+  --ap-navy-light: #1e3a8a;
+  --ap-gold-accent: #d97706;
+  --ap-gold-glow: #f59e0b;
+  --emerald-success: #15803d;
+  --light-canvas: #f8fafc;
+  --light-card-bg: #f1f5f9;
+  --white: #fff;
+}
