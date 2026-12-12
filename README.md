@@ -133,3 +133,44 @@ npm run dev
 npm run build
 ```
 Open `http://127.0.0.1:5173/` in your browser.
+
+---
+
+### 3. Single-Port Production Deployment (with Domain Subpath Prefix)
+
+When hosting behind a reverse proxy at `https://<domain.com>/<path>/` (forwarded to a single port on your Linux server):
+
+1. Set the prefix in **both** env files (e.g., `/facility-map`):
+   - `backend/.env`:
+     ```env
+     APP_BASE_PATH=/facility-map
+     APP_HOST=0.0.0.0
+     APP_PORT=8000
+     SERVE_FRONTEND=true
+     ```
+   - `frontend/.env`:
+     ```env
+     VITE_BASE_PATH=/facility-map
+     ```
+2. Run the **All-In-One (AIO) runner** with a single command (loads `backend/.env`, builds `frontend/dist` with `VITE_BASE_PATH`, and serves both static UI + `/<path>/api/v1/*` on one port):
+   ```bash
+   # Linux (default port from backend/.env or custom --port):
+   ./run_aio.sh --build --port 8080
+
+   # Windows / Cross-platform:
+   backend\.venv\Scripts\python.exe run_aio.py --build --port 8080
+   ```
+   Optional flags: `--port` / `-p`, `--host` / `-H`, `--base-path`, `--build`.
+   - UI: `http://0.0.0.0:8000/facility-map/`
+   - API: `http://0.0.0.0:8000/facility-map/api/v1/facilities`
+   - Docs: `http://0.0.0.0:8000/facility-map/api/docs`
+
+3. Reverse proxy (Nginx example forwarding `https://<domain.com>/facility-map/` to port `8000`):
+   ```nginx
+   location /facility-map/ {
+       proxy_pass http://127.0.0.1:8000/facility-map/;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   ```

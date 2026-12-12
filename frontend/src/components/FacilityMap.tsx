@@ -315,8 +315,7 @@ export function FacilityMap({
       });
 
       marker.bindTooltip(
-        `<strong>${fac.facility_name}</strong><br/>${fac.facility_category} • ${
-          fac.district_name || ""
+        `<strong>${fac.facility_name}</strong><br/>${fac.facility_category} • ${fac.district_name || ""
         }<br/>Lat: ${fac.latitude.toFixed(5)}, Lon: ${fac.longitude.toFixed(5)}`
       );
 
@@ -419,179 +418,179 @@ export function FacilityMap({
     }
 
     // "All Districts" / Reset -> zoom out cleanly to full Andhra Pradesh
-    map.setView(AP_CENTER, 7, { animate: true });
-  }, [selectedFacility, selectedDistrict, selectedMandal]);
+  map.setView(AP_CENTER, 7, { animate: true });
+}, [selectedFacility, selectedDistrict, selectedMandal]);
 
-  const zoomStageLabel =
-    zoomLevel < 8
-      ? `State View (Zoom ${zoomLevel}) • Zoom in for Mandals & Villages`
-      : zoomLevel < 10
+const zoomStageLabel =
+  zoomLevel < 8
+    ? `State View (Zoom ${zoomLevel}) • Zoom in for Mandals & Villages`
+    : zoomLevel < 10
       ? `District View (Zoom ${zoomLevel}) • Mandals & Towns Visible`
       : `Local View (Zoom ${zoomLevel}) • Villages & Habitations Visible`;
 
-  return (
-    <section className="map-70">
-      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+return (
+  <section className="map-70">
+    <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
 
-      {/* Zoom-level progressive disclosure indicator */}
-      <div
-        style={{
-          position: "absolute",
-          top: 14,
-          left: "50%",
-          transform: "translateX(-50%)",
-          zIndex: 480,
-          background: "rgba(11, 37, 69, 0.9)",
-          color: "#fff",
-          padding: "5px 12px",
-          borderRadius: 999,
-          fontSize: 11.5,
-          fontWeight: 600,
-          boxShadow: "0 2px 8px rgba(15,23,42,0.22)",
-          pointerEvents: "none",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {zoomStageLabel}
+    {/* Zoom-level progressive disclosure indicator */}
+    <div
+      style={{
+        position: "absolute",
+        top: 14,
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 480,
+        background: "rgba(11, 37, 69, 0.9)",
+        color: "#fff",
+        padding: "5px 12px",
+        borderRadius: 999,
+        fontSize: 11.5,
+        fontWeight: 600,
+        boxShadow: "0 2px 8px rgba(15,23,42,0.22)",
+        pointerEvents: "none",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {zoomStageLabel}
+    </div>
+
+    <div
+      className="map-overlay-controls"
+      style={{
+        width: panelOpen ? 245 : "auto",
+        minWidth: panelOpen ? 245 : 140,
+        maxHeight: "calc(100vh - 120px)",
+        overflowY: "auto",
+      }}
+    >
+      <div className="overlay-header" onClick={() => setPanelOpen((p) => !p)}>
+        <div className="overlay-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Layers size={13} />
+          <span>Map Layers</span>
+        </div>
+        {panelOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </div>
 
-      <div
-        className="map-overlay-controls"
-        style={{
-          width: panelOpen ? 245 : "auto",
-          minWidth: panelOpen ? 245 : 140,
-          maxHeight: "calc(100vh - 120px)",
-          overflowY: "auto",
-        }}
-      >
-        <div className="overlay-header" onClick={() => setPanelOpen((p) => !p)}>
-          <div className="overlay-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Layers size={13} />
-            <span>Map Layers</span>
+      {panelOpen && (
+        <>
+          <div className="overlay-section-label">AP Boundaries &amp; Data</div>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={autoZoomDetails}
+              onChange={(e) => setAutoZoomDetails(e.target.checked)}
+            />
+            <span>Auto-Detail by Zoom</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={dimOutsideAp}
+              onChange={(e) => setDimOutsideAp(e.target.checked)}
+            />
+            <span>Dim Outside AP States</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showStateBorder}
+              onChange={(e) => setShowStateBorder(e.target.checked)}
+            />
+            <span>AP State Border</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showDistrictBorders}
+              onChange={(e) => setShowDistrictBorders(e.target.checked)}
+            />
+            <span>District Borders (26)</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showMandalBorders}
+              onChange={(e) => setShowMandalBorders(e.target.checked)}
+            />
+            <span>Mandal Borders (670)</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showTowns}
+              onChange={(e) => setShowTowns(e.target.checked)}
+            />
+            <span>Cities, Towns &amp; Villages</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showFacilities}
+              onChange={(e) => setShowFacilities(e.target.checked)}
+            />
+            <span>Facilities</span>
+          </label>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showRadius}
+              onChange={(e) => setShowRadius(e.target.checked)}
+            />
+            <span>Service Norm Radius</span>
+          </label>
+
+          <div className="overlay-section-label">OpenStreetMap</div>
+
+          <label className="layer-toggle">
+            <input
+              type="checkbox"
+              checked={showOsmBase}
+              onChange={(e) => setShowOsmBase(e.target.checked)}
+            />
+            <span>OSM Roads, Labels &amp; Base</span>
+          </label>
+
+          <div className="overlay-actions">
+            <button
+              type="button"
+              className="overlay-mini-btn"
+              onClick={() => setShowOsmBase(true)}
+            >
+              Show OSM
+            </button>
+            <button
+              type="button"
+              className="overlay-mini-btn"
+              onClick={() => setShowOsmBase(false)}
+            >
+              Clean Map
+            </button>
           </div>
-          {panelOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </div>
+        </>
+      )}
+    </div>
 
-        {panelOpen && (
-          <>
-            <div className="overlay-section-label">AP Boundaries &amp; Data</div>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={autoZoomDetails}
-                onChange={(e) => setAutoZoomDetails(e.target.checked)}
-              />
-              <span>Auto-Detail by Zoom</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={dimOutsideAp}
-                onChange={(e) => setDimOutsideAp(e.target.checked)}
-              />
-              <span>Dim Outside AP States</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showStateBorder}
-                onChange={(e) => setShowStateBorder(e.target.checked)}
-              />
-              <span>AP State Border</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showDistrictBorders}
-                onChange={(e) => setShowDistrictBorders(e.target.checked)}
-              />
-              <span>District Borders (26)</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showMandalBorders}
-                onChange={(e) => setShowMandalBorders(e.target.checked)}
-              />
-              <span>Mandal Borders (670)</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showTowns}
-                onChange={(e) => setShowTowns(e.target.checked)}
-              />
-              <span>Cities, Towns &amp; Villages</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showFacilities}
-                onChange={(e) => setShowFacilities(e.target.checked)}
-              />
-              <span>Facilities</span>
-            </label>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showRadius}
-                onChange={(e) => setShowRadius(e.target.checked)}
-              />
-              <span>Service Norm Radius</span>
-            </label>
-
-            <div className="overlay-section-label">OpenStreetMap</div>
-
-            <label className="layer-toggle">
-              <input
-                type="checkbox"
-                checked={showOsmBase}
-                onChange={(e) => setShowOsmBase(e.target.checked)}
-              />
-              <span>OSM Roads, Labels &amp; Base</span>
-            </label>
-
-            <div className="overlay-actions">
-              <button
-                type="button"
-                className="overlay-mini-btn"
-                onClick={() => setShowOsmBase(true)}
-              >
-                Show OSM
-              </button>
-              <button
-                type="button"
-                className="overlay-mini-btn"
-                onClick={() => setShowOsmBase(false)}
-              >
-                Clean Map
-              </button>
+    <div className="map-legend">
+      <div className="overlay-title">Facility Categories</div>
+      <div className="legend-grid">
+        {Object.entries(CATEGORY_COLORS)
+          .slice(0, 8)
+          .map(([cat, color]) => (
+            <div key={cat} className="legend-item">
+              <span className="legend-dot" style={{ backgroundColor: color }} />
+              <span>{cat.replace(/_/g, " ")}</span>
             </div>
-          </>
-        )}
+          ))}
       </div>
-
-      <div className="map-legend">
-        <div className="overlay-title">Facility Categories</div>
-        <div className="legend-grid">
-          {Object.entries(CATEGORY_COLORS)
-            .slice(0, 8)
-            .map(([cat, color]) => (
-              <div key={cat} className="legend-item">
-                <span className="legend-dot" style={{ backgroundColor: color }} />
-                <span>{cat.replace(/_/g, " ")}</span>
-              </div>
-            ))}
-        </div>
-      </div>
-    </section>
-  );
+    </div>
+  </section>
+);
 }
