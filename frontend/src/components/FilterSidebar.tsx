@@ -65,16 +65,28 @@ export function FilterSidebar({
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Group current facilities globally by Category -> Sub-category -> Facilities
+  // Merge static 23-category catalog with live facilities
   const groupedTree = useMemo(() => {
-    const map = new Map<string, Map<string, FacilityMapPin[]>>();
+    const map = new Map<string, Map<string, { items: FacilityMapPin[]; staticCount: number }>>();
+
+    // Seed from static category_hierarchy so all 23 categories & 24 sub-types appear automatically
+    (options?.category_hierarchy ?? []).forEach((catNode) => {
+      if (!map.has(catNode.name)) map.set(catNode.name, new Map());
+      const subMap = map.get(catNode.name)!;
+      catNode.children.forEach((subNode) => {
+        if (!subMap.has(subNode.name)) {
+          subMap.set(subNode.name, { items: [], staticCount: subNode.count });
+        }
+      });
+    });
+
     facilities.forEach((f) => {
       const cat = f.facility_category || "OTHER";
       const sub = f.type_name || f.subtype_classification || "General";
       if (!map.has(cat)) map.set(cat, new Map());
       const subMap = map.get(cat)!;
-      if (!subMap.has(sub)) subMap.set(sub, []);
-      subMap.get(sub)!.push(f);
+      if (!subMap.has(sub)) subMap.set(sub, { items: [], staticCount: 0 });
+      subMap.get(sub)!.items.push(f);
     });
 
     return Array.from(map.entries())
@@ -82,19 +94,22 @@ export function FilterSidebar({
       .map(([cat, subMap]) => {
         const subCategories = Array.from(subMap.entries())
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([subName, items]) => ({
+          .map(([subName, entry]) => ({
             name: subName,
-            items,
-            ids: items.map((i) => i.canonical_facility_id),
+            items: entry.items,
+            staticCount: entry.staticCount,
+            ids: entry.items.map((i) => i.canonical_facility_id),
           }));
         const allIds = subCategories.flatMap((s) => s.ids);
+        const totalStatic = subCategories.reduce((acc, s) => acc + s.staticCount, 0);
         return {
           name: cat,
           subCategories,
+          staticCount: totalStatic,
           ids: allIds,
         };
       });
-  }, [facilities]);
+  }, [facilities, options]);
 
   const allFacilityIds = useMemo(
     () => facilities.map((f) => f.canonical_facility_id),

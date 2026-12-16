@@ -7,6 +7,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Optional
 
+from app.config import get_settings
+from app.repositories.static_catalog import (
+    get_static_categories,
+    get_static_category_hierarchy,
+    get_static_districts,
+)
 from app.schemas.facility import (
     FacilityDetail,
     FacilityFilterQuery,
@@ -209,7 +215,8 @@ class CsvFacilityRepository:
     def list_facilities(self, query: FacilityFilterQuery) -> tuple[list[FacilityMapPin], int]:
         filtered = self._filter_records(query)
         total = len(filtered)
-        pins = [FacilityMapPin.model_validate(r.model_dump()) for r in filtered[: query.limit]]
+        subset = filtered[: query.limit] if query.limit is not None else filtered
+        pins = [FacilityMapPin.model_validate(r.model_dump()) for r in subset]
         return pins, total
 
     def get_facility(self, canonical_facility_id: str) -> Optional[FacilityDetail]:
@@ -310,13 +317,21 @@ class CsvFacilityRepository:
                 )
             )
 
+        settings = get_settings()
+        static_cats = get_static_categories(settings.static_catalog_path)
+        static_dists = get_static_districts(settings.static_catalog_path)
+        static_cat_hierarchy = get_static_category_hierarchy(settings.static_catalog_path)
+
+        merged_districts = sorted(set(districts) | set(static_dists))
+        merged_categories = sorted(set(categories) | set(static_cats))
+
         return FilterOptionsResponse(
-            districts=districts,
+            districts=merged_districts,
             mandals=mandals,
             cities=cities,
-            categories=categories,
+            categories=merged_categories,
             statuses=statuses,
             hierarchy=hierarchy,
-            category_hierarchy=category_hierarchy,
+            category_hierarchy=static_cat_hierarchy or category_hierarchy,
             town_points=town_points,
         )

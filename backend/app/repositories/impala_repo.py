@@ -7,6 +7,11 @@ from typing import Any, Optional
 
 from app.auth.kerberos import get_impala_connection
 from app.config import Settings
+from app.repositories.static_catalog import (
+    get_static_categories,
+    get_static_category_hierarchy,
+    get_static_districts,
+)
 from app.schemas.facility import (
     FacilityDetail,
     FacilityFilterQuery,
@@ -15,6 +20,25 @@ from app.schemas.facility import (
     FilterOptionsResponse,
     TownPoint,
 )
+
+# Domain-specific fact tables validated against DDL Community360.docx
+DOMAIN_FACT_TABLES: list[str] = [
+    "ap_community360.fact_facility_service",
+    "ap_community360.fact_facility_access",
+    "ap_community360.fact_facility_service_rbk",
+    "ap_community360.fact_facility_access_rbk",
+    "ap_community360.fact_facility_service_phc",
+    "ap_community360.fact_facility_access_phc",
+    "ap_community360.fact_facility_service_fps",
+    "ap_community360.fact_facility_access_fps",
+    "ap_community360.fact_facility_anaganwadi_service",
+    "ap_community360.fact_facility_angwanwadi_access",
+    "ap_community360.fact_facility_service_police_station",
+    "ap_community360.fact_facility_access_police_station",
+    "ap_community360.fact_facility_access_electricity_infra",
+    "ap_community360.fact_facility_access_blood_bank",
+    "ap_community360.fact_facility_access_community_hostel",
+]
 
 
 class ImpalaFacilityRepository:
@@ -60,21 +84,48 @@ class ImpalaFacilityRepository:
 
         order_map = {
             "name": "f.facility_name ASC",
-            "utilization": "ls.utilization_index DESC NULLS LAST",
-            "population": "aa.total_population_served DESC NULLS LAST",
+            "utilization": "utilization_index DESC NULLS LAST",
+            "population": "total_population_served DESC NULLS LAST",
         }
         order_sql = order_map.get(query.sort_by, "f.facility_name ASC")
         where_sql = " AND ".join(where_clauses)
+        limit_sql = f"LIMIT {int(query.limit)}" if query.limit is not None else ""
 
+        # Consolidated CTEs combining generic fact tables with domain-specific fact tables
         sql = f"""
         WITH latest_service AS (
             SELECT canonical_facility_id, footfall, utilization_index,
                    ROW_NUMBER() OVER (PARTITION BY canonical_facility_id ORDER BY period_date DESC) AS rn
             FROM ap_community360.fact_facility_service
         ),
+        latest_rbk_service AS (
+            SELECT canonical_facility_id, footfall, utilization_index,
+                   ROW_NUMBER() OVER (PARTITION BY canonical_facility_id ORDER BY period_date DESC) AS rn
+            FROM ap_community360.fact_facility_service_rbk
+        ),
+        latest_ps_service AS (
+            SELECT canonical_facility_id, footfall, utilization_index,
+                   ROW_NUMBER() OVER (PARTITION BY canonical_facility_id ORDER BY period_date DESC) AS rn
+            FROM ap_community360.fact_facility_service_police_station
+        ),
         agg_access AS (
             SELECT canonical_facility_id, SUM(COALESCE(population_served, 0)) AS total_population_served
             FROM ap_community360.fact_facility_access
+            GROUP BY canonical_facility_id
+        ),
+        agg_phc_access AS (
+            SELECT canonical_facility_id, SUM(COALESCE(population_served, 0)) AS total_population_served
+            FROM ap_community360.fact_facility_access_phc
+            GROUP BY canonical_facility_id
+        ),
+        agg_rbk_access AS (
+            SELECT canonical_facility_id, SUM(COALESCE(population_served, 0)) AS total_population_served
+            FROM ap_community360.fact_facility_access_rbk
+            GROUP BY canonical_facility_id
+        ),
+        agg_elec_access AS (
+            SELECT canonical_facility_id, SUM(COALESCE(population_served, 0)) AS total_population_served
+            FROM ap_community360.fact_facility_access_electricity_infra
             GROUP BY canonical_facility_id
         )
         SELECT
@@ -95,17 +146,27 @@ class ImpalaFacilityRepository:
             COALESCE(g.ulb_name, g.village_habitation, g.ward_name) AS city_town,
             f.pincode,
             ft.service_norm_radius_km,
-            ls.footfall,
-            ls.utilization_index,
-            aa.total_population_served
+            COALESCE(ls.footfall, lrbk.footfall, lps.footfall) AS footfall,
+            COALESCE(ls.utilization_index, lrbk.utilization_index, lps.utilization_index) AS utilization_index,
+            COALESCE(
+                aa.total_population_served,
+                aphc.total_population_served,
+                arbk.total_population_served,
+                aelec.total_population_served
+            ) AS total_population_served
         FROM ap_community360.dim_facility f
         LEFT JOIN ap_community360.dim_facility_type ft ON f.facility_type_id = ft.facility_type_id
         LEFT JOIN ap_community360.dim_geography g ON f.geography_id = g.geography_id
         LEFT JOIN latest_service ls ON f.canonical_facility_id = ls.canonical_facility_id AND ls.rn = 1
+        LEFT JOIN latest_rbk_service lrbk ON f.canonical_facility_id = lrbk.canonical_facility_id AND lrbk.rn = 1
+        LEFT JOIN latest_ps_service lps ON f.canonical_facility_id = lps.canonical_facility_id AND lps.rn = 1
         LEFT JOIN agg_access aa ON f.canonical_facility_id = aa.canonical_facility_id
+        LEFT JOIN agg_phc_access aphc ON f.canonical_facility_id = aphc.canonical_facility_id
+        LEFT JOIN agg_rbk_access arbk ON f.canonical_facility_id = arbk.canonical_facility_id
+        LEFT JOIN agg_elec_access aelec ON f.canonical_facility_id = aelec.canonical_facility_id
         WHERE {where_sql}
         ORDER BY {order_sql}
-        LIMIT {int(min(query.limit, self.settings.api_rate_limit_max_rows))}
+        {limit_sql}
         """
 
         pins: list[FacilityMapPin] = []
@@ -217,10 +278,10 @@ class ImpalaFacilityRepository:
         WHERE f.is_current = TRUE AND f.record_status = 'ACTIVE'
         GROUP BY 1, 2, 3, 4, 5
         """
-        districts_set: set[str] = set()
+        districts_set: set[str] = set(get_static_districts(self.settings.static_catalog_path))
         mandals_set: set[str] = set()
         cities_set: set[str] = set()
-        categories_set: set[str] = set()
+        categories_set: set[str] = set(get_static_categories(self.settings.static_catalog_path))
         statuses_set: set[str] = set()
         tree: dict[str, dict[str, dict[str, dict[str, int]]]] = defaultdict(
             lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
@@ -232,11 +293,11 @@ class ImpalaFacilityRepository:
             cur.execute(sql)
             for d_name, m_name, c_name, cat, st, cnt, avg_lat, avg_lon in cur.fetchall():
                 if d_name:
-                    districts_set.add(d_name)
+                    districts_set.add(d_name.title())
                 if m_name and (not district or (d_name or "").lower() == district.lower()):
-                    mandals_set.add(m_name)
+                    mandals_set.add(m_name.title())
                 if c_name and (not mandal or (m_name or "").lower() == mandal.lower()):
-                    cities_set.add(c_name)
+                    cities_set.add(c_name.title())
                 if cat:
                     categories_set.add(cat)
                 if st:
@@ -281,6 +342,24 @@ class ImpalaFacilityRepository:
             categories=sorted(categories_set),
             statuses=sorted(statuses_set),
             hierarchy=hierarchy,
-            category_hierarchy=[],
+            category_hierarchy=get_static_category_hierarchy(self.settings.static_catalog_path),
             town_points=town_points,
         )
+
+    def validate_fact_coverage(self) -> dict[str, Any]:
+        """Validate row counts across generic and domain-specific fact tables in Impala."""
+        results: dict[str, Any] = {}
+        with get_impala_connection(self.settings) as conn:
+            cur = conn.cursor()
+            for tbl in DOMAIN_FACT_TABLES:
+                try:
+                    cur.execute(f"SELECT COUNT(*), COUNT(DISTINCT canonical_facility_id) FROM {tbl}")
+                    row = cur.fetchone()
+                    results[tbl] = {
+                        "rows": int(row[0]) if row else 0,
+                        "distinct_facilities": int(row[1]) if row else 0,
+                        "status": "ok",
+                    }
+                except Exception as exc:
+                    results[tbl] = {"status": "error", "detail": str(exc)}
+        return results

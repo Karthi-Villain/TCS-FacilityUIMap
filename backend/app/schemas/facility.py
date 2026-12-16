@@ -79,7 +79,7 @@ class FacilityFilterQuery(BaseModel):
     mapped_only: bool = False
     verified_only: bool = False
     sort_by: str = Field(default="name", pattern="^(name|utilization|population)$")
-    limit: int = Field(default=1000, ge=1, le=5000)
+    limit: Optional[int] = Field(default=None, ge=1)
 
 
 class TownPoint(BaseModel):

@@ -17,15 +17,12 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "AP Community 360 Facility Map API"
-    app_base_path: str = ""
-    app_host: str = "0.0.0.0"
-    app_port: int = 8000
-    serve_frontend: bool = True
-    frontend_dist_dir: Path = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
-
     data_source: Literal["csv", "impala"] = "csv"
     sample_csv_path: Path = Path(r"D:\Office\FM\query-impala-380405.csv")
     boundaries_dir: Path = Path(__file__).resolve().parent.parent / "data" / "boundaries"
+    static_catalog_path: Path = (
+        Path(__file__).resolve().parent.parent / "data" / "category_types_static.json"
+    )
 
     # Impala + Kerberos GSSAPI settings
     impala_host: str = "impala.datalake.ap.gov.in"
@@ -37,18 +34,16 @@ class Settings(BaseSettings):
     krb5_ktname: str = ""
 
     # Security & Caching
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://10.96.46.103:8524,https://10.96.46.103:8524,"
+        "https://uat-data.ap.gov.in"
+    )
     cache_ttl_seconds: int = 30
-    api_rate_limit_max_rows: int = 5000
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-
-    @property
-    def normalized_base_path(self) -> str:
-        cleaned = self.app_base_path.strip().strip("/")
-        return f"/{cleaned}" if cleaned else ""
 
 
 @lru_cache

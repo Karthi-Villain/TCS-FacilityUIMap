@@ -9,7 +9,6 @@ function normalizeBase(raw?: string): string {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const base = normalizeBase(env.VITE_BASE_PATH);
-  const apiPrefix = base === "/" ? "/api" : `${base}api`;
 
   return {
     base,
@@ -17,7 +16,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
-        [apiPrefix]: {
+        "/api": {
           target: "http://127.0.0.1:8000",
           changeOrigin: true,
         },

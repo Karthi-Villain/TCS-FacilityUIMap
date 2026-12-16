@@ -6,8 +6,8 @@ import type {
   MajorTown,
 } from "../types/facility";
 
-const basePrefix = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
-const API_BASE = `${basePrefix}/api/v1`;
+const apiPrefix = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+const API_BASE = `${apiPrefix}/api/v1`;
 
 export async function fetchFacilities(filters: ActiveFilters): Promise<FacilityListResponse> {
   const params = new URLSearchParams();

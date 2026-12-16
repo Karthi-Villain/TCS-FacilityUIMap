@@ -136,41 +136,59 @@ Open `http://127.0.0.1:5173/` in your browser.
 
 ---
 
-### 3. Single-Port Production Deployment (with Domain Subpath Prefix)
+### 3. Separate UAT / Production Deployment (Nginx / Reverse Proxy)
 
-When hosting behind a reverse proxy at `https://<domain.com>/<path>/` (forwarded to a single port on your Linux server):
+Public URLs mapped to internal server `10.96.46.103`:
+- **Frontend UI:** `https://uat-data.ap.gov.in/DataLake/Citizen/Community360/` → `http://10.96.46.103:8524/DataLake/Citizen/Community360/`
+- **Backend API:** `https://uat-data.ap.gov.in/DataLake/Citizen/Community360-api/<path>` → `http://10.96.46.103:8024/<path>`
 
-1. Set the prefix in **both** env files (e.g., `/facility-map`):
-   - `backend/.env`:
-     ```env
-     APP_BASE_PATH=/facility-map
-     APP_HOST=0.0.0.0
-     APP_PORT=8000
-     SERVE_FRONTEND=true
-     ```
-   - `frontend/.env`:
-     ```env
-     VITE_BASE_PATH=/facility-map
-     ```
-2. Run the **All-In-One (AIO) runner** with a single command (loads `backend/.env`, builds `frontend/dist` with `VITE_BASE_PATH`, and serves both static UI + `/<path>/api/v1/*` on one port):
+#### A. Backend on `10.96.46.103:8024`
+```bash
+cd backend
+source .venv/bin/activate
+uvicorn app.main:app --host 10.96.46.103 --port 8024 --workers 4
+```
+
+#### B. Frontend on `10.96.46.103:8524` (`python -m http.server`)
+1. Configure `frontend/.env`:
+   ```env
+   VITE_BASE_PATH=/DataLake/Citizen/Community360
+   VITE_API_BASE_URL=/DataLake/Citizen/Community360-api
+   VITE_DEFAULT_MAP_MODE=canvas
+   ```
+   - `VITE_DEFAULT_MAP_MODE`: `"canvas"` (Pure GeoJSON Canvas using `backend/data/boundaries`, zero external tiles) or `"osm"` (OpenStreetMap). Users can also switch between **OpenStreetMap** and **Canvas (No OSM)** on the spot from the map UI.
+
+---
+
+### 4. API Endpoints & Static Data Summary
+
+| Endpoint | Description |
+| :--- | :--- |
+| `GET /api/v1/health` | Service health & active data source (`csv` / `impala`) |
+| `GET /api/v1/health/validate-facts` | Validates row counts across `15` generic & domain-specific Community 360 fact tables |
+| `GET /api/v1/facilities` | Returns filtered facilities (no default `LIMIT`; supports `district`, `mandal`, `city`, `category`, `sub_type`, `search`, `mapped_only`, `verified_only`, `sort_by`) |
+| `GET /api/v1/filters` | Returns cascading filter options + `category_hierarchy` (23 categories, 24 sub-types, 28 districts from `category_types_static.json`) |
+| `GET /api/v1/catalog` | Returns raw `category_types_static.json` metadata |
+| `GET /api/v1/extract/refresh` | Crontab-friendly endpoint to re-extract Impala/CSV category counts, atomically update `category_types_static.json` & `.csv`, and clear live caches |
+| `GET /api/v1/geo/state` | AP State outer boundary GeoJSON |
+| `GET /api/v1/geo/mask` | Outside-AP mask GeoJSON |
+| `GET /api/v1/geo/districts` | 26 AP District boundaries GeoJSON |
+| `GET /api/v1/geo/mandals` | 670 AP Mandal boundaries GeoJSON |
+| `GET /api/v1/geo/towns` | Major AP cities & towns with exact lat/lon |
+2. Build and stage under `DataLake/Citizen/Community360`:
    ```bash
-   # Linux (default port from backend/.env or custom --port):
-   ./run_aio.sh --build --port 8080
-
-   # Windows / Cross-platform:
-   backend\.venv\Scripts\python.exe run_aio.py --build --port 8080
+   cd frontend
+   npm run build
+   mkdir -p /srv/community360-ui/DataLake/Citizen/Community360
+   cp -r dist/* /srv/community360-ui/DataLake/Citizen/Community360/
+   cd /srv/community360-ui
+   python3.11 -m http.server 8524 --bind 10.96.46.103
    ```
-   Optional flags: `--port` / `-p`, `--host` / `-H`, `--base-path`, `--build`.
-   - UI: `http://0.0.0.0:8000/facility-map/`
-   - API: `http://0.0.0.0:8000/facility-map/api/v1/facilities`
-   - Docs: `http://0.0.0.0:8000/facility-map/api/docs`
+   The UI is then accessible at `http://10.96.46.103:8524/DataLake/Citizen/Community360/` and calls `/DataLake/Citizen/Community360-api/api/v1/...`.
 
-3. Reverse proxy (Nginx example forwarding `https://<domain.com>/facility-map/` to port `8000`):
-   ```nginx
-   location /facility-map/ {
-       proxy_pass http://127.0.0.1:8000/facility-map/;
-       proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-       proxy_set_header X-Forwarded-Proto $scheme;
-   }
-   ```
+#### C. Automated Static Data Refresh via Crontab
+Schedule the `GET /api/v1/extract/refresh` endpoint in `crontab` to re-extract Impala category/sub-type/district counts, atomically update `category_types_static.json` & `category_types_static.csv`, and clear the live API cache:
+```cron
+# Run daily at 2:00 AM
+0 2 * * * curl -sf "http://10.96.46.103:8024/api/v1/extract/refresh" >> /var/log/c360_extract.log 2>&1
+```

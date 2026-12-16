@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.config import Settings, get_settings
 from app.repositories.base import FacilityRepository
 from app.repositories.csv_repo import CsvFacilityRepository
-from app.repositories.impala_repo import ImpalaFacilityRepository
+from app.repositories.impala_repo import DOMAIN_FACT_TABLES, ImpalaFacilityRepository
+from app.repositories.static_catalog import load_static_catalog
+from app.services.extractor import run_static_extraction
 from app.schemas.facility import (
     FacilityDetail,
     FacilityFilterQuery,
@@ -46,6 +48,41 @@ def health_check(settings: Settings = Depends(get_settings)) -> dict[str, str]:
     }
 
 
+@router.get("/health/validate-facts")
+def validate_facts(
+    repo: FacilityRepository = Depends(get_repository),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Validate coverage of generic vs. domain-specific Community 360 fact tables."""
+    if isinstance(repo, ImpalaFacilityRepository):
+        return {
+            "data_source": "impala",
+            "tables": repo.validate_fact_coverage(),
+        }
+    return {
+        "data_source": settings.data_source,
+        "note": "Live fact table counts require DATA_SOURCE=impala; listing validated schema tables.",
+        "consolidated_tables": DOMAIN_FACT_TABLES,
+    }
+
+
+@router.get("/catalog")
+def get_static_catalog(settings: Settings = Depends(get_settings)) -> dict[str, object]:
+    """Return static category/sub-type/district metadata from extract_category_types.sql."""
+    return load_static_catalog(settings.static_catalog_path)
+
+
+@router.get("/extract/refresh")
+def refresh_static_extract(
+    write_files: bool = Query(default=True),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Crontab-friendly GET endpoint to extract fresh data, update static JSON/CSV, and report stats."""
+    result = run_static_extraction(settings, write_files=write_files)
+    _cache.clear()
+    return result
+
+
 @router.get("/facilities", response_model=FacilityListResponse)
 def list_facilities(
     district: Optional[str] = Query(default=None, max_length=100),
@@ -58,7 +95,7 @@ def list_facilities(
     mapped_only: bool = Query(default=False),
     verified_only: bool = Query(default=False),
     sort_by: str = Query(default="name", pattern="^(name|utilization|population)$"),
-    limit: int = Query(default=1000, ge=1, le=5000),
+    limit: Optional[int] = Query(default=None, ge=1),
     repo: FacilityRepository = Depends(get_repository),
     settings: Settings = Depends(get_settings),
 ) -> FacilityListResponse:
